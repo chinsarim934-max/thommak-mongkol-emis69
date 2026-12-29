@@ -2074,22 +2074,43 @@ function saveCurrentStateToAllPeriodStores() {
       return init;
     }
 
-    function saveAllData(toastMsg = 'រក្សាទុកទិន្នន័យរួចរាល់!') {
+   function saveAllData(toastMsg = 'រក្សាទុកទិន្នន័យរួចរាល់!') {
+    let localSaved = false;
+    try {
+      state.lastSavedAt = new Date().toISOString();
+      saveCurrentStateToAllPeriodStores();
+      const serialized = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      localSaved = true;
+    } catch (err) {
+      console.error('Local save error:', err);
       try {
-        state.lastSavedAt = new Date().toLocaleString('km-KH');
-        saveCurrentStateToAllPeriodStores();
+        const keepDate = state.activeDateISO;
+        const keepSnap = state.dateSnapshots?.[keepDate];
+        state.dateSnapshots = keepDate && keepSnap ? { [keepDate]: keepSnap } : {};
+        state.monthSnapshots = {};
+        state.yearSnapshots = {};
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        if (typeof window.__pushStateToCloud === 'function') {
-          window.__pushStateToCloud(state);
-        }
-        renderAllScreens();
-        updateModalDateBadge();
-        if (toastMsg) showToast(toastMsg, 'success');
-      } catch (err) {
-        console.error('Failed to save to localStorage:', err);
-        showToast('មានបញ្ហាក្នុងការរក្សាទុកទិន្នន័យ!', 'error');
+        localSaved = true;
+        showToast('បានសម្អាត Snapshot ចាស់ៗ ដើម្បី Save ទិន្នន័យ!', 'info');
+      } catch (err2) {
+        console.error('Local save retry error:', err2);
+        showToast('Save ក្នុងម៉ាស៊ីនបរាជ័យ! សូមចុច នាំចេញ (.json) ភ្លាម', 'error');
       }
     }
+
+    if (localSaved && typeof window.__pushStateToCloud === 'function') {
+      try {
+        window.__pushStateToCloud(state, true);
+      } catch (cloudErr) {
+        console.error('Cloud push trigger error:', cloudErr);
+      }
+    }
+
+    renderAllScreens();
+    updateModalDateBadge();
+    if (toastMsg && localSaved) showToast(toastMsg, 'success');
+  }
 
     function updateModalDateBadge() {
       const badge = document.getElementById('modalSavedDateBadge');
@@ -14734,14 +14755,14 @@ ${typeof buildMonthlyScoreSummaryHTML === 'function' ? buildMonthlyScoreSummaryH
     import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // Embedded School Firebase Config (thommamongkol-school27-b-ad8e2)
-    const EMBEDDED_SCHOOL_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyBCMI5J1_l8OgG9ic3l2X0PPkmSdvJ2vCI",
-      authDomain: "thommamongkol-school27-b-ad8e2.firebaseapp.com",
-      projectId: "thommamongkol-school27-b-ad8e2",
-      storageBucket: "thommamongkol-school27-b-ad8e2.firebasestorage.app",
-      messagingSenderId: "649816829780",
-      appId: "1:649816829780:web:546fe8cf30f15476af62c1"
-    };
+    const firebaseConfig = {
+  apiKey: "AIzaSyBn3B7RxB-tHAkFDld1drjpJ-utOUYWd1c",
+  authDomain: "thammamongkol-emis-2028.firebaseapp.com",
+  projectId: "thammamongkol-emis-2028",
+  storageBucket: "thammamongkol-emis-2028.firebasestorage.app",
+  messagingSenderId: "481285103989",
+  appId: "1:481285103989:web:f4d91d805fadd03c9b733c"
+};
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'moeys-emis-thommamongkol-school27';
     let db = null;
@@ -14889,6 +14910,17 @@ ${typeof buildMonthlyScoreSummaryHTML === 'function' ? buildMonthlyScoreSummaryH
         setCloudStatusBanner(false, 'Offline Mode (សូមបើក Anonymous Sign-in ក្នុង Firebase)');
       }
     };
+const origApplyIncoming = window.__applyIncomingCloudState;
+  window.__applyIncomingCloudState = function (remoteData) {
+    const remoteMs = Date.parse(remoteData?.lastSavedAt || 0) || 0;
+    const localMs = Date.parse(state?.lastSavedAt || 0) || 0;
+    if (localMs > remoteMs + 2000 && remoteMs > 0) {
+      return; // កុំឱ្យទិន្នន័យចាស់ពី Cloud មកសរសេរជាន់ទិន្នន័យថ្មីក្នុងម៉ាស៊ីន
+    }
+    if (typeof origApplyIncoming === 'function') {
+      origApplyIncoming(remoteData);
+    }
+  };
 
     if (document.readyState === 'complete') {
       window.__initFirebaseCloudSync();
